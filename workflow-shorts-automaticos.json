@@ -1,0 +1,197 @@
+{
+  "name": "Shorts de YouTube automáticos con IA",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger-1",
+      "name": "0. Pulsa aquí para probar",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "tema-1",
+              "name": "tema",
+              "value": "Cómo ahorrar dinero usando IA en el día a día",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-tema-1",
+      "name": "1. Define el tema del video AQUI",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer PEGA_AQUI_TU_API_KEY_DE_OPENAI"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o-mini\",\n  \"messages\": [\n    { \"role\": \"system\", \"content\": \"Escribes guiones cortos para YouTube Shorts en español, de máximo 150 palabras, tono directo y con gancho inicial.\" },\n    { \"role\": \"user\", \"content\": \"Escribe un guion corto sobre: {{ $json.tema }}\" }\n  ]\n}",
+        "options": {}
+      },
+      "id": "http-guion-1",
+      "name": "2. Escribir el guion (IA)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300],
+      "notes": "Sustituye la URL/headers si usas Claude u otra IA en vez de OpenAI. Ver docs/03-api-para-el-guion.md"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/text-to-speech/PEGA_AQUI_EL_VOICE_ID",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xi-api-key",
+              "value": "PEGA_AQUI_TU_API_KEY_DE_ELEVENLABS"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": {{ JSON.stringify($json.choices[0].message.content) }},\n  \"model_id\": \"eleven_multilingual_v2\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "http-voz-1",
+      "name": "3. Generar la voz (ElevenLabs)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 300],
+      "notes": "Necesita plan de pago de ElevenLabs (el gratis no da acceso a la API). Ver docs/04-api-elevenlabs.md"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.dev.runwayml.com/v1/image_to_video",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer PEGA_AQUI_TU_API_KEY_DE_RUNWAY"
+            },
+            {
+              "name": "X-Runway-Version",
+              "value": "2024-11-06"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"promptText\": {{ JSON.stringify($('2. Escribir el guion (IA)').item.json.choices[0].message.content) }},\n  \"model\": \"gen4_turbo\",\n  \"ratio\": \"720:1280\"\n}",
+        "options": {}
+      },
+      "id": "http-video-1",
+      "name": "4. Generar el video (Runway o Pika)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 300],
+      "notes": "Revisa el endpoint exacto en la doc oficial: cambia con el tiempo. Ver docs/05-api-generador-de-video.md. Puedes sustituir por Pika Labs (vía fal.ai) siguiendo la misma guía."
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('1. Define el tema del video AQUI').item.json.tema }}",
+        "regionCode": "ES",
+        "categoryId": "22",
+        "options": {
+          "description": "Video generado automáticamente con IA.",
+          "privacyStatus": "private"
+        }
+      },
+      "id": "youtube-upload-1",
+      "name": "5. Subir a YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [1340, 300],
+      "notes": "Empieza en 'private' hasta que compruebes que todo sale bien, luego cámbialo a 'public'. Ver docs/06-conectar-youtube.md",
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "PLACEHOLDER",
+          "name": "Mi cuenta de YouTube"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "0. Pulsa aquí para probar": {
+      "main": [
+        [
+          { "node": "1. Define el tema del video AQUI", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "1. Define el tema del video AQUI": {
+      "main": [
+        [
+          { "node": "2. Escribir el guion (IA)", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "2. Escribir el guion (IA)": {
+      "main": [
+        [
+          { "node": "3. Generar la voz (ElevenLabs)", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "3. Generar la voz (ElevenLabs)": {
+      "main": [
+        [
+          { "node": "4. Generar el video (Runway o Pika)", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "4. Generar el video (Runway o Pika)": {
+      "main": [
+        [
+          { "node": "5. Subir a YouTube", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
